@@ -24,8 +24,9 @@ pub struct SendResult {
     pub msg_id: Option<String>,
     #[serde(default)]
     pub numbers: Option<u32>,
+    // 2026-12-03 21:50 +03: f64, the API may return decimal credits; u32 failed to parse the reply (#2172)
     #[serde(default, rename = "points-charged")]
-    pub points_charged: Option<u32>,
+    pub points_charged: Option<f64>,
     #[serde(default, rename = "balance-after")]
     pub balance_after: Option<f64>,
     #[serde(default, rename = "unix-timestamp")]
@@ -58,8 +59,9 @@ pub struct BulkSendResult {
     pub bulk: bool,
     pub batches: u32,
     pub numbers: u32,
+    // 2026-12-03 21:50 +03: f64, decimal credits (#2172)
     #[serde(rename = "points-charged")]
-    pub points_charged: u32,
+    pub points_charged: f64,
     #[serde(rename = "balance-after")]
     pub balance_after: Option<f64>,
     #[serde(rename = "msg-ids")]

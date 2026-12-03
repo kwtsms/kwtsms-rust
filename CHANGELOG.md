@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Send results accept decimal credit values from the API (for example 1.5); before, a decimal `points-charged` failed to parse the reply. `points_charged` is now `f64` in `SendResult` and `BulkSendResult`.
+
 ### Changed
 
 - HTTP client dependency updated.

@@ -380,7 +380,8 @@ impl KwtSms {
         let mut msg_ids: Vec<String> = Vec::new();
         let mut errors: Vec<Value> = Vec::new();
         let mut total_numbers: u32 = 0;
-        let mut total_points: u32 = 0;
+        // 2026-12-03 21:50 +03: f64, decimal credits (#2172)
+        let mut total_points: f64 = 0.0;
         let mut last_balance: Option<f64> = None;
         let mut successes: u32 = 0;
 
@@ -416,8 +417,8 @@ impl KwtSms {
                         if let Some(n) = data.get("numbers").and_then(|v| v.as_u64()) {
                             total_numbers += n as u32;
                         }
-                        if let Some(p) = data.get("points-charged").and_then(|v| v.as_u64()) {
-                            total_points += p as u32;
+                        if let Some(p) = data.get("points-charged").and_then(|v| v.as_f64()) {
+                            total_points += p;
                         }
                         if let Some(b) = data.get("balance-after").and_then(|v| v.as_f64()) {
                             last_balance = Some(b);
