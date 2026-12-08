@@ -109,6 +109,10 @@ pub static API_ERRORS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock:
         "ERR033",
         "No active coverage found. Contact kwtSMS support.",
     );
+    // 2026-12-08 14:27 +03: ERR034-ERR036 added from the API documentation (#sec-errors), #2172.
+    m.insert("ERR034", "Your IP is a banned proxy or VPN. Send from a normal connection.");
+    m.insert("ERR035", "Daily international SMS limit reached.");
+    m.insert("ERR036", "Emoji are not supported.");
     m.insert(
         "ERR_INVALID_INPUT",
         "One or more phone numbers are invalid. See details above.",
