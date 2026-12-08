@@ -110,7 +110,10 @@ pub static API_ERRORS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock:
         "No active coverage found. Contact kwtSMS support.",
     );
     // 2026-12-08 14:27 +03: ERR034-ERR036 added from the API documentation (#sec-errors), #2172.
-    m.insert("ERR034", "Your IP is a banned proxy or VPN. Send from a normal connection.");
+    m.insert(
+        "ERR034",
+        "Your IP is a banned proxy or VPN. Send from a normal connection.",
+    );
     m.insert("ERR035", "Daily international SMS limit reached.");
     m.insert("ERR036", "Emoji are not supported.");
     m.insert(
@@ -152,7 +155,7 @@ mod tests {
         assert!(API_ERRORS.contains_key("ERR001"));
         assert!(API_ERRORS.contains_key("ERR033"));
         assert!(API_ERRORS.contains_key("ERR_INVALID_INPUT"));
-        assert_eq!(API_ERRORS.len(), 29);
+        assert_eq!(API_ERRORS.len(), 32); // 2026-12-08 14:32 +03: ERR034-ERR036 added, #2172
     }
 
     #[test]
