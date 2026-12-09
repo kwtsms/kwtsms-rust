@@ -57,7 +57,7 @@ Or add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-kwtsms = "0.2"
+kwtsms = "0.3"
 ```
 
 **Minimum supported Rust version: 1.83**
