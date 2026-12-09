@@ -13,6 +13,20 @@ const _: () = assert!(
     "API base URL must use HTTPS"
 );
 
+/// 2026-12-09 15:36 +03: prefer *-exact credit fields: the plain key gets the exact value, the *-exact key stays (#2172).
+/// Answers without *-exact keys are not changed.
+pub(crate) fn prefer_exact_credits(data: &mut Value) {
+    for key in ["available", "purchased", "points-charged", "balance-after"] {
+        let exact = data
+            .get(format!("{}-exact", key))
+            .filter(|v| v.is_number())
+            .cloned();
+        if let (Some(exact), Some(obj)) = (exact, data.as_object_mut()) {
+            obj.insert(key.to_string(), exact);
+        }
+    }
+}
+
 /// POST to a kwtSMS API endpoint and return the parsed JSON response.
 ///
 /// - Always POST, never GET
@@ -76,6 +90,8 @@ pub fn api_request(
             let mut data: Value = serde_json::from_str(&response_body)
                 .map_err(|e| KwtSmsError::Network(format!("Invalid JSON response: {}", e)))?;
 
+            // 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
+            prefer_exact_credits(&mut data);
             enrich_error(&mut data);
 
             let ok = data
@@ -131,5 +147,36 @@ pub fn api_request(
                 Err(KwtSmsError::Network(err_msg))
             }
         }
+    }
+}
+
+// 2026-12-09 15:36 +03: fixtures from the live API answers (#2172)
+#[cfg(test)]
+mod exact_tests {
+    use super::prefer_exact_credits;
+    use serde_json::json;
+
+    #[test]
+    fn balance_uses_available_exact() {
+        let mut d = json!({"result":"OK","available":44,"purchased":0,"available-exact":44.5,"purchased-exact":0});
+        prefer_exact_credits(&mut d);
+        assert_eq!(d["available"].as_f64(), Some(44.5));
+        assert_eq!(d["available-exact"].as_f64(), Some(44.5));
+    }
+
+    #[test]
+    fn send_uses_exact_fields() {
+        let mut d = json!({"result":"OK","numbers":1,"points-charged":3,"points-charged-exact":2.5,"balance-after":44,"balance-after-exact":44.5});
+        prefer_exact_credits(&mut d);
+        assert_eq!(d["points-charged"].as_f64(), Some(2.5));
+        assert_eq!(d["balance-after"].as_f64(), Some(44.5));
+    }
+
+    #[test]
+    fn answer_without_exact_is_unchanged() {
+        let src = json!({"result":"OK","points-charged":3,"balance-after":44,"available":44});
+        let mut d = src.clone();
+        prefer_exact_credits(&mut d);
+        assert_eq!(d, src);
     }
 }

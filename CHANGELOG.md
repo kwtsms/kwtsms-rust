@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Credit values keep decimals: `points_charged` is `f64` in `SendResult` and `BulkSendResult`.
+- Credit values use the exact decimal values when the API sends them.
 - HTTP client dependency updated.
 
 ### Fixed
