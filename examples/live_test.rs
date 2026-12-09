@@ -6,6 +6,11 @@
 use kwtsms::KwtSms;
 
 fn main() {
+    // 2026-12-09 16:00 +03: refuse to run unless test mode is on (Onyx LOW, #2172 c31139)
+    if std::env::var("KWTSMS_TEST_MODE").as_deref() != Ok("1") {
+        eprintln!("refused: test mode is off");
+        std::process::exit(2);
+    }
     let sms = KwtSms::from_env(None).expect("client");
     let v = sms.verify();
     println!("verify ok={} balance={:?}", v.ok, v.balance);
