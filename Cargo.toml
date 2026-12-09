@@ -12,7 +12,8 @@ readme = "README.md"
 keywords = ["sms", "kwtsms", "kuwait", "messaging", "api"]
 categories = ["api-bindings", "web-programming::http-client"]
 # 2026-11-06 01:05 +03: keep the maintainer release script out of the published crate, ci-dryrun-all
-exclude = ["scripts/"]
+# 2026-12-09 07:29 +03: .github (CI, README header images) stays out of the crate (#2172 release check)
+exclude = ["scripts/", ".github/"]
 
 [dependencies]
 ureq = "3"
