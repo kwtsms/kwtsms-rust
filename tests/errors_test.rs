@@ -34,6 +34,7 @@ fn test_all_33_error_codes_have_actions() {
         "ERR034", // 2026-12-08 14:27 +03: #2172
         "ERR035",
         "ERR036",
+        "ERR037", // 2026-12-10 10:13 +03: #466
         "ERR_INVALID_INPUT",
     ];
     for code in &codes {
