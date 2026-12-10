@@ -116,6 +116,11 @@ pub static API_ERRORS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock:
     );
     m.insert("ERR035", "Daily international SMS limit reached.");
     m.insert("ERR036", "Emoji are not supported.");
+    // 2026-12-10 10:13 +03: ERR037 added (HTTPS required, live 2027-01-01), #466.
+    m.insert(
+        "ERR037",
+        "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01.",
+    );
     m.insert(
         "ERR_INVALID_INPUT",
         "One or more phone numbers are invalid. See details above.",
@@ -155,7 +160,7 @@ mod tests {
         assert!(API_ERRORS.contains_key("ERR001"));
         assert!(API_ERRORS.contains_key("ERR033"));
         assert!(API_ERRORS.contains_key("ERR_INVALID_INPUT"));
-        assert_eq!(API_ERRORS.len(), 32); // 2026-12-08 14:32 +03: ERR034-ERR036 added, #2172
+        assert_eq!(API_ERRORS.len(), 33); // 2026-12-10 10:13 +03: ERR037 added, 32 -> 33, #466
     }
 
     #[test]
