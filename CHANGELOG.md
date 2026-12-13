@@ -48,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Embedded CLI removed (replaced by standalone [kwtsms-cli](https://github.com/boxlinknet/kwtsms-cli)).
+- Embedded CLI removed (replaced by standalone [kwtsms-cli](https://github.com/kwtsms/kwtsms-cli)).
 
 ## [0.1.8] - 2026-03-06
 
