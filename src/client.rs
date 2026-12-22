@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -9,12 +9,21 @@ use crate::env::load_env_file;
 use crate::errors::{KwtSmsError, API_ERRORS};
 use crate::message::clean_message;
 use crate::phone::validate_phone_input;
-use crate::request::api_request;
+use crate::request::{api_request, BASE_URL, UNKNOWN_OUTCOME_ACTION};
 use crate::types::*;
 
 const MAX_BATCH_SIZE: usize = 200;
 const BATCH_DELAY_MS: u64 = 500;
 const ERR013_BACKOFF_SECS: &[u64] = &[30, 60, 120];
+const CLIENT_REF_MAX_LEN: usize = 128;
+const CLIENT_REF_MAX_ENTRIES: usize = 1000;
+
+/// Client references kept in memory, oldest first. `None` = the send is still running.
+#[derive(Default)]
+struct RefMemory {
+    results: HashMap<String, Option<Value>>,
+    order: VecDeque<String>,
+}
 
 /// Library version, sent in the User-Agent. Read from Cargo.toml at build time.
 /// 2026-11-05 14:13 +03: added so kwtSMS can count accounts per integration (#939).
@@ -41,6 +50,9 @@ pub struct KwtSms {
     cached_purchased: Arc<Mutex<Option<f64>>>,
     // 2026-11-05 14:13 +03: User-Agent sent on every API call, "[app token ]kwtsms-rust/<version>" (#939).
     user_agent: String,
+    // Not a public option: tests point it at a local server.
+    pub(crate) base_url: String,
+    refs: Mutex<RefMemory>,
 }
 
 impl KwtSms {
@@ -84,6 +96,8 @@ impl KwtSms {
             cached_purchased: Arc::new(Mutex::new(None)),
             // 2026-11-05 14:13 +03: library token only until with_app_name() is called (#939).
             user_agent: build_user_agent(""),
+            base_url: BASE_URL.to_string(),
+            refs: Mutex::new(RefMemory::default()),
         })
     }
 
@@ -174,7 +188,13 @@ impl KwtSms {
             "password": self.password,
         });
 
-        match api_request("balance", &payload, &self.log_file, &self.user_agent) {
+        match api_request(
+            &self.base_url,
+            "balance",
+            &payload,
+            &self.log_file,
+            &self.user_agent,
+        ) {
             Ok(data) => {
                 let result = data
                     .get("result")
@@ -249,11 +269,50 @@ impl KwtSms {
     /// - `mobile`: Phone number(s). Single string or comma-separated, or a slice of strings.
     /// - `message`: SMS text.
     /// - `sender`: Override sender ID (None uses default).
+    ///
+    /// If the request may have reached kwtSMS but no clear answer came back, the result has
+    /// code `UNKNOWN_OUTCOME`. Check your account before you send again. It is never retried.
     pub fn send(
         &self,
         mobile: &[&str],
         message: &str,
         sender: Option<&str>,
+    ) -> Result<Value, KwtSmsError> {
+        self.send_inner(mobile, message, sender, None)
+    }
+
+    /// Same as [`send`](Self::send), with your own reference for this message.
+    ///
+    /// `client_ref` (1 to 128 characters, for up to 200 numbers) is kept in the memory of this
+    /// client only and never sent to the API. A repeat after an OK or `UNKNOWN_OUTCOME` result
+    /// returns that result and sends nothing. While the first send runs the repeat returns
+    /// `SEND_IN_PROGRESS`. After any other error the reference is free again. The last 1000
+    /// references are kept. A reference with more than 200 numbers is an input error and
+    /// nothing is sent.
+    pub fn send_with_ref(
+        &self,
+        mobile: &[&str],
+        message: &str,
+        sender: Option<&str>,
+        client_ref: &str,
+    ) -> Result<Value, KwtSmsError> {
+        if client_ref.is_empty() || client_ref.chars().count() > CLIENT_REF_MAX_LEN {
+            return Ok(json!({
+                "result": "ERROR",
+                "code": "ERR_INVALID_INPUT",
+                "description": "client_ref must be 1 to 128 characters. Nothing was sent.",
+                "action": "Use a reference of 1 to 128 characters."
+            }));
+        }
+        self.send_inner(mobile, message, sender, Some(client_ref))
+    }
+
+    fn send_inner(
+        &self,
+        mobile: &[&str],
+        message: &str,
+        sender: Option<&str>,
+        client_ref: Option<&str>,
     ) -> Result<Value, KwtSmsError> {
         let cleaned = clean_message(message);
         if cleaned.trim().is_empty() {
@@ -302,6 +361,16 @@ impl KwtSms {
             }));
         }
 
+        if client_ref.is_some() && valid_numbers.len() > MAX_BATCH_SIZE {
+            return Ok(json!({
+                "result": "ERROR",
+                "code": "ERR_INVALID_INPUT",
+                "description": "A client_ref covers at most 200 numbers. Nothing was sent.",
+                "action": "Send up to 200 numbers per call with a client_ref, or call send() without one.",
+                "invalid": invalid_entries.iter().map(|e| json!({"input": e.input, "error": e.error})).collect::<Vec<_>>()
+            }));
+        }
+
         if valid_numbers.len() > MAX_BATCH_SIZE {
             return self.send_bulk(&valid_numbers, &cleaned, sender, &invalid_entries);
         }
@@ -317,42 +386,112 @@ impl KwtSms {
             "test": if self.test_mode { "1" } else { "0" },
         });
 
-        match api_request("send", &payload, &self.log_file, &self.user_agent) {
-            Ok(mut data) => {
+        if let Some(early) = client_ref.and_then(|r| self.ref_begin(r)) {
+            let mut early = early;
+            if !invalid_entries.is_empty() && early["code"] != "SEND_IN_PROGRESS" {
+                early["invalid"] =
+                    serde_json::to_value(&invalid_entries).unwrap_or(Value::Array(vec![]));
+            }
+            return Ok(early);
+        }
+
+        let mut result = match api_request(
+            &self.base_url,
+            "send",
+            &payload,
+            &self.log_file,
+            &self.user_agent,
+        ) {
+            Ok(data) => {
                 // Update cached balance from response
                 if let Some(bal) = data.get("balance-after").and_then(|v| v.as_f64()) {
                     if let Ok(mut cached) = self.cached_balance.lock() {
                         *cached = Some(bal);
                     }
                 }
-
-                if !invalid_entries.is_empty() {
-                    if let Some(obj) = data.as_object_mut() {
-                        obj.insert(
-                            "invalid".to_string(),
-                            serde_json::to_value(&invalid_entries).unwrap_or(Value::Array(vec![])),
-                        );
-                    }
-                }
-
-                Ok(data)
+                data
             }
             Err(KwtSmsError::Api {
                 code,
                 description,
                 action,
-            }) => Ok(json!({
+            }) => json!({
                 "result": "ERROR",
                 "code": code,
                 "description": description,
                 "action": action,
-                "invalid": invalid_entries.iter().map(|e| json!({"input": e.input, "error": e.error})).collect::<Vec<_>>()
-            })),
-            Err(e) => Ok(json!({
+                "invalid": []
+            }),
+            Err(e) => json!({
                 "result": "ERROR",
                 "description": e.to_string(),
-                "invalid": invalid_entries.iter().map(|e| json!({"input": e.input, "error": e.error})).collect::<Vec<_>>()
-            })),
+                "invalid": []
+            }),
+        };
+
+        if let Some(r) = client_ref {
+            self.ref_end(r, &result);
+        }
+
+        // Error results always carry "invalid"; OK results only when something was skipped.
+        if let Some(obj) = result.as_object_mut() {
+            if !invalid_entries.is_empty() || obj.contains_key("invalid") {
+                obj.insert(
+                    "invalid".to_string(),
+                    serde_json::to_value(&invalid_entries).unwrap_or(Value::Array(vec![])),
+                );
+            }
+        }
+
+        Ok(result)
+    }
+
+    /// Claim a reference. Returns a result to hand back (nothing is sent), or None to go ahead.
+    fn ref_begin(&self, client_ref: &str) -> Option<Value> {
+        let mut refs = self.refs.lock().unwrap_or_else(|e| e.into_inner());
+        let mut stored = match refs.results.get(client_ref) {
+            None => {
+                refs.results.insert(client_ref.to_string(), None);
+                refs.order.push_back(client_ref.to_string());
+                while refs.order.len() > CLIENT_REF_MAX_ENTRIES {
+                    if let Some(oldest) = refs.order.pop_front() {
+                        refs.results.remove(&oldest);
+                    }
+                }
+                return None;
+            }
+            Some(None) => {
+                return Some(json!({
+                    "result": "ERROR",
+                    "code": "SEND_IN_PROGRESS",
+                    "description": "A send with this client_ref is still running. Nothing was sent.",
+                    "action": "Wait for the first send to finish before you use this client_ref again."
+                }))
+            }
+            Some(Some(result)) => result.clone(),
+        };
+        if stored["result"] == "OK" {
+            stored["already_sent"] = json!(true);
+            stored["note"] = json!("Already sent with this client_ref. Nothing was sent again.");
+        }
+        Some(stored)
+    }
+
+    /// Keep an OK or unknown result for the reference; forget it after any other error.
+    fn ref_end(&self, client_ref: &str, result: &Value) {
+        let mut refs = self.refs.lock().unwrap_or_else(|e| e.into_inner());
+        if result["result"] == "OK" || result["code"] == "UNKNOWN_OUTCOME" {
+            if let Some(slot) = refs.results.get_mut(client_ref) {
+                let mut kept = result.clone();
+                // Skipped numbers belong to each call, not to the stored result.
+                if let Some(obj) = kept.as_object_mut() {
+                    obj.remove("invalid");
+                }
+                *slot = Some(kept);
+            }
+        } else {
+            refs.results.remove(client_ref);
+            refs.order.retain(|r| r != client_ref);
         }
     }
 
@@ -439,6 +578,19 @@ impl KwtSms {
                         }));
                     }
                 }
+                // An API code or an unknown outcome is reported as it is; the next batch still goes.
+                Err(KwtSmsError::Api {
+                    code,
+                    description,
+                    action,
+                }) => {
+                    errors.push(json!({
+                        "batch": i + 1,
+                        "code": code,
+                        "description": description,
+                        "action": action
+                    }));
+                }
                 Err(e) => {
                     errors.push(json!({
                         "batch": i + 1,
@@ -474,6 +626,13 @@ impl KwtSms {
             "errors": errors,
         });
 
+        // Nothing accepted and at least one batch lost: the whole send is unknown.
+        if successes == 0 && errors.iter().any(|e| e["code"] == "UNKNOWN_OUTCOME") {
+            response["code"] = json!("UNKNOWN_OUTCOME");
+            response["description"] = json!("No batch was confirmed. See errors.");
+            response["action"] = json!(UNKNOWN_OUTCOME_ACTION);
+        }
+
         if !invalid_entries.is_empty() {
             if let Some(obj) = response.as_object_mut() {
                 obj.insert(
@@ -492,7 +651,13 @@ impl KwtSms {
         payload: &Value,
         _batch_num: u32,
     ) -> Result<Value, KwtSmsError> {
-        let mut last_result = api_request("send", payload, &self.log_file, &self.user_agent);
+        let mut last_result = api_request(
+            &self.base_url,
+            "send",
+            payload,
+            &self.log_file,
+            &self.user_agent,
+        );
 
         for backoff in ERR013_BACKOFF_SECS {
             match &last_result {
@@ -503,7 +668,13 @@ impl KwtSms {
                     }
                     // ERR013: queue full, retry with backoff
                     thread::sleep(Duration::from_secs(*backoff));
-                    last_result = api_request("send", payload, &self.log_file, &self.user_agent);
+                    last_result = api_request(
+                        &self.base_url,
+                        "send",
+                        payload,
+                        &self.log_file,
+                        &self.user_agent,
+                    );
                 }
                 Err(_) => return last_result,
             }
@@ -614,7 +785,13 @@ impl KwtSms {
             "mobile": mobile_str,
         });
 
-        match api_request("validate", &payload, &self.log_file, &self.user_agent) {
+        match api_request(
+            &self.base_url,
+            "validate",
+            &payload,
+            &self.log_file,
+            &self.user_agent,
+        ) {
             Ok(data) => {
                 let result = data
                     .get("result")
@@ -699,7 +876,13 @@ impl KwtSms {
             "password": self.password,
         });
 
-        match api_request("senderid", &payload, &self.log_file, &self.user_agent) {
+        match api_request(
+            &self.base_url,
+            "senderid",
+            &payload,
+            &self.log_file,
+            &self.user_agent,
+        ) {
             Ok(mut data) => {
                 // Normalize response structure
                 let result = data
@@ -742,7 +925,13 @@ impl KwtSms {
             "password": self.password,
         });
 
-        match api_request("coverage", &payload, &self.log_file, &self.user_agent) {
+        match api_request(
+            &self.base_url,
+            "coverage",
+            &payload,
+            &self.log_file,
+            &self.user_agent,
+        ) {
             Ok(data) => Ok(data),
             Err(KwtSmsError::Api {
                 code,
@@ -777,7 +966,13 @@ impl KwtSms {
             "msgid": msg_id,
         });
 
-        match api_request("status", &payload, &self.log_file, &self.user_agent) {
+        match api_request(
+            &self.base_url,
+            "status",
+            &payload,
+            &self.log_file,
+            &self.user_agent,
+        ) {
             Ok(data) => Ok(data),
             Err(KwtSmsError::Api {
                 code,
@@ -812,7 +1007,13 @@ impl KwtSms {
             "msgid": msg_id,
         });
 
-        match api_request("dlr", &payload, &self.log_file, &self.user_agent) {
+        match api_request(
+            &self.base_url,
+            "dlr",
+            &payload,
+            &self.log_file,
+            &self.user_agent,
+        ) {
             Ok(data) => Ok(data),
             Err(KwtSmsError::Api {
                 code,

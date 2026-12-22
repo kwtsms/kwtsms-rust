@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-10
+
+### Added
+- `UNKNOWN_OUTCOME` result code: a send that may have reached kwtSMS but got no clear answer is now reported as such and is never retried automatically. Check your account before you send it again.
+- `send_with_ref()`: give a send your own reference so that a repeat of it is not sent twice (up to 200 numbers per call).
+- In a bulk send, a batch that the API rejects with an HTTP error status now lists its ERR code instead of `NETWORK`.
+
 ## [0.3.1] - 2026-12-24
 
 ### Changed

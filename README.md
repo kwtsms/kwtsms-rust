@@ -57,7 +57,7 @@ Or add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-kwtsms = "0.3"
+kwtsms = "0.4"
 ```
 
 **Minimum supported Rust version: 1.83**
@@ -227,7 +227,7 @@ personal or customer data. Call `with_app_name()` to put your own product token 
 ```rust
 let sms = KwtSms::new("rust_username", "rust_password", Some("MY-SENDER"), false, None)?
     .with_app_name("my-shop/2.1.0");
-// User-Agent: my-shop/2.1.0 kwtsms-rust/0.1.10
+// User-Agent: my-shop/2.1.0 kwtsms-rust/0.4.0
 ```
 
 ## Error Handling
@@ -246,6 +246,19 @@ use kwtsms::{API_ERRORS, enrich_error};
 if let Some(action) = API_ERRORS.get("ERR003") {
     println!("{}", action);
     // "Wrong API username or password. Check KWTSMS_USERNAME and KWTSMS_PASSWORD..."
+}
+```
+
+### Unknown outcome and client reference
+
+- If a send may have reached kwtSMS but the answer was lost (read timeout, connection reset or closed, HTTP 5xx, empty or non-JSON reply), the result has `"code": "UNKNOWN_OUTCOME"`. Check the Sending Queue or message reports in your account before you send again. It is never retried automatically. A failure before the request left (name lookup, connection refused, connect timeout, certificate error) is still a network error.
+- In a bulk send the lost batch is listed in `errors` with code `UNKNOWN_OUTCOME`, and the next batches are still sent. If no batch was accepted and at least one was lost, the result also has `"code": "UNKNOWN_OUTCOME"`.
+- `send_with_ref()` takes an optional client reference (max 128 characters, up to 200 numbers per call, kept in the memory of this client only, never sent to the API). A reference with more than 200 numbers is an input error and nothing is sent. The same reference after an OK or unknown result returns that result and sends nothing. While the first send is running it returns `SEND_IN_PROGRESS`. An API or network error does not keep the reference. Only the last 1000 references are remembered; older ones are dropped.
+
+```rust
+let result = sms.send_with_ref(&["965XXXXXXXX"], "Your OTP for MYAPP is: 123456", None, "order-1042-otp")?;
+if result["code"] == "UNKNOWN_OUTCOME" {
+    println!("{}", result["action"]); // check the account before you send again
 }
 ```
 
