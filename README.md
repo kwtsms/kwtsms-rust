@@ -90,7 +90,7 @@ KWTSMS_USERNAME=rust_username
 KWTSMS_PASSWORD=rust_password
 KWTSMS_SENDER_ID=KWT-SMS
 KWTSMS_TEST_MODE=1
-KWTSMS_LOG_FILE=kwtsms.log
+KWTSMS_LOG_FILE=
 ```
 
 Or pass credentials directly:
@@ -357,6 +357,7 @@ Before going live:
 - **ERR013 retry**: Queue-full errors are automatically retried up to 3 times with exponential backoff (30s / 60s / 120s).
 - **Error enrichment**: Every API error response includes an `action` field with a developer-friendly fix hint.
 - **Credential masking**: Passwords are always masked as `***` in log files. Never exposed.
+- **Log file off by default**: No log file is written by default. To keep one, set `KWTSMS_LOG_FILE` or the log file argument to a full path outside any web folder: it holds phone numbers and message texts.
 - **Never panics**: All public methods return `Result` with structured errors. They never panic on API errors.
 
 ## Examples

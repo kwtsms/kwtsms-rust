@@ -96,7 +96,7 @@ impl KwtSms {
     ///
     /// Required: `KWTSMS_USERNAME`, `KWTSMS_PASSWORD`
     /// Optional: `KWTSMS_SENDER_ID` (default "KWT-SMS"), `KWTSMS_TEST_MODE` (default "0"),
-    ///           `KWTSMS_LOG_FILE` (default "kwtsms.log")
+    ///           `KWTSMS_LOG_FILE` (default: empty, no log file)
     pub fn from_env(env_file: Option<&str>) -> Result<Self, KwtSmsError> {
         let env_path = env_file.unwrap_or(".env");
         let file_vars = load_env_file(env_path);
@@ -129,7 +129,7 @@ impl KwtSms {
         let sender_id = get_var("KWTSMS_SENDER_ID", Some("KWT-SMS")).unwrap();
         let test_mode_str = get_var("KWTSMS_TEST_MODE", Some("0")).unwrap();
         let test_mode = test_mode_str == "1" || test_mode_str.to_lowercase() == "true";
-        let log_file = get_var("KWTSMS_LOG_FILE", Some("kwtsms.log")).unwrap();
+        let log_file = get_var("KWTSMS_LOG_FILE", Some("")).unwrap();
 
         KwtSms::new(
             &username,
