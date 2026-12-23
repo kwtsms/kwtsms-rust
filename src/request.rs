@@ -256,11 +256,12 @@ fn read_send_reply(
 
     let field = |key: &str| data.get(key).and_then(|v| v.as_str());
     let result = field("result");
-    let has_api_code = field("code").is_some_and(|c| c.starts_with("ERR"));
+    let has_api_code = result != Some("OK") && field("code").is_some_and(|c| c.starts_with("ERR"));
     // A redirect is not followed, so its body is no answer from the send endpoint.
     let redirected = (300..400).contains(&status);
-    let answered = matches!(result, Some("OK" | "ERROR")) && status < 500 && !redirected;
-    if !has_api_code && !answered {
+    let null_result = data.get("result").is_some_and(Value::is_null);
+    let answered = matches!(result, Some("OK" | "ERROR")) && status < 500;
+    if redirected || null_result || (!has_api_code && !answered) {
         return lost(format!("HTTP {}: no clear result in the reply", status));
     }
     let ok = result == Some("OK") && status < 400;

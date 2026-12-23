@@ -422,3 +422,27 @@ fn running_ref_is_compared_and_never_dropped() {
     assert_eq!(first.join().unwrap()["result"], "OK");
     assert_eq!(count.load(Ordering::SeqCst), 1002);
 }
+
+#[test]
+fn redirect_null_result_and_5xx_without_err_code_are_unknown() {
+    assert_unknown(Reply::Http(
+        300,
+        r#"{"result":"ERROR","code":"ERR010","description":"x"}"#,
+    ));
+    assert_unknown(Reply::Http(
+        307,
+        r#"{"result":"ERROR","code":"ERR010","description":"x"}"#,
+    ));
+    assert_unknown(Reply::Http(
+        307,
+        r#"{"result":"OK","msg-id":"m1","numbers":1,"points-charged":1,"balance-after":9}"#,
+    ));
+    assert_unknown(Reply::Http(200, r#"{"result":null,"code":"ERR010"}"#));
+    assert_unknown(Reply::Http(500, r#"{"result":null,"code":"ERR010"}"#));
+    assert_unknown(Reply::Http(200, r#"{"result":null}"#));
+    assert_unknown(Reply::Http(
+        500,
+        r#"{"result":"OK","msg-id":"m1","numbers":1,"points-charged":1,"balance-after":9}"#,
+    ));
+    assert_unknown(Reply::Http(503, r#"{"result":"ERROR","code":"X1"}"#));
+}
