@@ -12,6 +12,8 @@
 pub fn clean_message(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
 
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+
     for c in text.chars() {
         // 1. Convert Arabic-Indic digits (U+0660-U+0669) to Latin
         if ('\u{0660}'..='\u{0669}').contains(&c) {
@@ -54,6 +56,11 @@ pub fn clean_message(text: &str) -> String {
 fn is_emoji(c: char) -> bool {
     let cp = c as u32;
     matches!(cp,
+        0x231A..=0x231B   |  // Watch, hourglass
+        0x23E9..=0x23FA   |  // Media buttons, clocks
+        0x25FD..=0x25FE   |  // Small squares
+        0x2B1B..=0x2B1C   |  // Large squares
+        0x2B50 | 0x2B55   |  // Star, circle
         0x1F000..=0x1F02F |  // Mahjong, domino tiles
         0x1F0A0..=0x1F0FF |  // Playing cards
         0x1F1E0..=0x1F1FF |  // Regional indicator symbols / flag components
@@ -92,7 +99,8 @@ fn is_directional_char(c: char) -> bool {
         '\u{200E}' |         // Left-to-right mark
         '\u{200F}' |         // Right-to-left mark
         '\u{202A}'..='\u{202E}' |  // LRE, RLE, PDF, LRO, RLO
-        '\u{2066}'..='\u{2069}'    // LRI, RLI, FSI, PDI
+        '\u{2066}'..='\u{2069}' |  // LRI, RLI, FSI, PDI
+        '\u{061C}' | '\u{180E}'    // Arabic letter mark, Mongolian vowel separator
     )
 }
 
@@ -106,21 +114,30 @@ fn is_control_char(c: char) -> bool {
 }
 
 fn strip_html_tags(text: &str) -> String {
+    // A tag is "<" before a letter, "/" + letter, "!" or "?", up to the next ">",
+    // so "1 < 2" is kept. No tag can start after the last ">" (keeps the scan linear).
+    let end = text.rfind('>').map_or(0, |i| i + 1);
+    let (mut rest, tail) = text.split_at(end);
     let mut result = String::with_capacity(text.len());
-    let mut in_tag = false;
-    for c in text.chars() {
-        if c == '<' {
-            in_tag = true;
-            continue;
-        }
-        if c == '>' && in_tag {
-            in_tag = false;
-            continue;
-        }
-        if !in_tag {
-            result.push(c);
+    while let Some(lt) = rest.find('<') {
+        result.push_str(&rest[..lt]);
+        let after = &rest[lt + 1..];
+        let is_tag = match after.as_bytes() {
+            [b'!' | b'?', ..] => true,
+            [b'/', c, ..] => c.is_ascii_alphabetic(),
+            [c, ..] => c.is_ascii_alphabetic(),
+            [] => false,
+        };
+        match after.find('>') {
+            Some(gt) if is_tag => rest = &after[gt + 1..],
+            _ => {
+                result.push('<');
+                rest = after;
+            }
         }
     }
+    result.push_str(rest);
+    result.push_str(tail);
     result
 }
 
@@ -264,6 +281,36 @@ mod tests {
                 "Your OTP is \u{0661}\u{0662}\u{0663}\u{0664} \u{1F600}\u{200B}<b>Hello</b>"
             ),
             "Your OTP is 1234 Hello"
+        );
+    }
+}
+
+#[cfg(test)]
+mod cleaning_rule_tests {
+    use super::clean_message;
+
+    #[test]
+    fn keeps_comparisons_strips_tags_emoji_and_marks() {
+        for text in [
+            "1 < 2",
+            "1<2",
+            "price <5 KD",
+            "a < b > c",
+            "x <> y",
+            "5 <6 and 7> 3",
+        ] {
+            assert_eq!(clean_message(text), text);
+        }
+        assert_eq!(clean_message("<b>x</b>"), "x");
+        assert_eq!(clean_message("a<br/>b<!-- c -->"), "ab");
+        assert_eq!(
+            clean_message("\u{231A}\u{23F0}\u{2B50}\u{2B55}\u{2B1B}\u{25FD}"),
+            ""
+        );
+        assert_eq!(clean_message("a\r\nb\rc"), "a\nb\nc");
+        assert_eq!(
+            clean_message("a\u{061C}b\u{180E}c\u{0085}d\u{200E}e"),
+            "abcde"
         );
     }
 }
