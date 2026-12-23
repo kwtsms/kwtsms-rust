@@ -2,7 +2,7 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -26,7 +26,11 @@ enum Reply {
     Silence,
     /// Answer OK after a short delay.
     Slow,
+    /// Answer OK only once RELEASE is set.
+    Hold,
 }
+
+static RELEASE: AtomicBool = AtomicBool::new(false);
 
 /// Number for a mock send; never a literal in the source.
 fn number(i: u64) -> String {
@@ -91,6 +95,12 @@ fn client(replies: Vec<Reply>) -> (KwtSms, Arc<AtomicUsize>) {
                     Reply::Silence => thread::sleep(Duration::from_secs(20)),
                     Reply::Slow => {
                         thread::sleep(Duration::from_millis(500));
+                        answer(&mut stream, 200, OK);
+                    }
+                    Reply::Hold => {
+                        while !RELEASE.load(Ordering::SeqCst) {
+                            thread::sleep(Duration::from_millis(20));
+                        }
                         answer(&mut stream, 200, OK);
                     }
                     Reply::Close | Reply::Reset => {}
@@ -343,4 +353,72 @@ fn bulk_keeps_api_codes_from_http_errors() {
     let result = sms.send(&refs, "Hello", None).unwrap();
     assert_eq!(result["result"], "ERROR");
     assert_eq!(result["errors"][1]["code"], "ERR010");
+}
+
+#[test]
+fn redirect_is_unknown_and_not_followed() {
+    for status in [301, 302, 303, 307, 308] {
+        assert_unknown(Reply::Http(status, OK));
+    }
+}
+
+fn assert_reused(result: &Value) {
+    assert_eq!(result["result"], "ERROR", "{}", result);
+    assert_eq!(result["code"], "REFERENCE_REUSED", "{}", result);
+    assert_eq!(
+        result["description"],
+        "This client reference was already used for a different message."
+    );
+    assert_eq!(
+        result["action"],
+        "Use a new reference for each new message."
+    );
+}
+
+#[test]
+fn finished_ref_with_other_content_is_refused() {
+    let (sms, count) = client(vec![Reply::Http(200, OK), Reply::Close]);
+    for (r, kept) in [("a", "OK"), ("b", "ERROR")] {
+        assert_eq!(send_ref(&sms, r)["result"], kept);
+        let other_number = sms.send_with_ref(&[&number(2)], "Hello", None, r);
+        assert_reused(&other_number.unwrap());
+        let other_text = sms.send_with_ref(&[&number(1)], "Bye", None, r);
+        assert_reused(&other_text.unwrap());
+        let other_sender = sms.send_with_ref(&[&number(1)], "Hello", Some("OTHER"), r);
+        assert_reused(&other_sender.unwrap());
+        assert_eq!(send_ref(&sms, r)["result"], kept);
+    }
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn number_order_and_duplicates_are_the_same_content() {
+    let (sms, count) = client(vec![Reply::Http(200, OK)]);
+    let (one, two) = (number(1), number(2));
+    let send = |numbers: &[&str]| sms.send_with_ref(numbers, "Hello", None, "a").unwrap();
+    assert_eq!(send(&[&one, &two])["result"], "OK");
+    assert_eq!(send(&[&two, &one, &two])["already_sent"], true);
+    assert_reused(&send(&[&one]));
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn running_ref_is_compared_and_never_dropped() {
+    let (sms, count) = client(vec![Reply::Hold, Reply::Http(200, OK)]);
+    let sms = Arc::new(sms);
+    let other = sms.clone();
+    let first = thread::spawn(move || send_ref(&other, "slow"));
+    while count.load(Ordering::SeqCst) == 0 {
+        thread::sleep(Duration::from_millis(10));
+    }
+    let reused = sms.send_with_ref(&[&number(1)], "Bye", None, "slow");
+    for i in 0..=1000 {
+        send_ref(&sms, &i.to_string());
+    }
+    let same = send_ref(&sms, "slow");
+    RELEASE.store(true, Ordering::SeqCst);
+    assert_reused(&reused.unwrap());
+    assert_eq!(same["code"], "SEND_IN_PROGRESS", "{}", same);
+    assert_eq!(first.join().unwrap()["result"], "OK");
+    assert_eq!(count.load(Ordering::SeqCst), 1002);
 }

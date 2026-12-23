@@ -18,10 +18,25 @@ const ERR013_BACKOFF_SECS: &[u64] = &[30, 60, 120];
 const CLIENT_REF_MAX_LEN: usize = 128;
 const CLIENT_REF_MAX_ENTRIES: usize = 1000;
 
-/// Client references kept in memory, oldest first. `None` = the send is still running.
+/// What a client reference was used for. The values are compared as they are, so no hash crate is needed.
+#[derive(PartialEq)]
+struct RefContent {
+    numbers: Vec<String>,
+    message: String,
+    sender: String,
+    test_mode: bool,
+}
+
+/// `result` is `None` while the send is still running.
+struct RefEntry {
+    content: RefContent,
+    result: Option<Value>,
+}
+
+/// Client references kept in memory, oldest first.
 #[derive(Default)]
 struct RefMemory {
-    results: HashMap<String, Option<Value>>,
+    results: HashMap<String, RefEntry>,
     order: VecDeque<String>,
 }
 
@@ -386,7 +401,19 @@ impl KwtSms {
             "test": if self.test_mode { "1" } else { "0" },
         });
 
-        if let Some(early) = client_ref.and_then(|r| self.ref_begin(r)) {
+        let early = client_ref.and_then(|r| {
+            // The order of the numbers does not matter; they are already unique.
+            let mut numbers = valid_numbers.clone();
+            numbers.sort();
+            let content = RefContent {
+                numbers,
+                message: cleaned.clone(),
+                sender: sender.to_string(),
+                test_mode: self.test_mode,
+            };
+            self.ref_begin(r, content)
+        });
+        if let Some(early) = early {
             let mut early = early;
             if !invalid_entries.is_empty() && early["code"] != "SEND_IN_PROGRESS" {
                 early["invalid"] =
@@ -447,20 +474,38 @@ impl KwtSms {
     }
 
     /// Claim a reference. Returns a result to hand back (nothing is sent), or None to go ahead.
-    fn ref_begin(&self, client_ref: &str) -> Option<Value> {
+    fn ref_begin(&self, client_ref: &str, content: RefContent) -> Option<Value> {
         let mut refs = self.refs.lock().unwrap_or_else(|e| e.into_inner());
         let mut stored = match refs.results.get(client_ref) {
             None => {
-                refs.results.insert(client_ref.to_string(), None);
+                let entry = RefEntry {
+                    content,
+                    result: None,
+                };
+                refs.results.insert(client_ref.to_string(), entry);
                 refs.order.push_back(client_ref.to_string());
+                // Drop the oldest finished ones; a running send keeps its reference.
                 while refs.order.len() > CLIENT_REF_MAX_ENTRIES {
-                    if let Some(oldest) = refs.order.pop_front() {
-                        refs.results.remove(&oldest);
-                    }
+                    let finished = refs
+                        .order
+                        .iter()
+                        .position(|r| refs.results.get(r).is_some_and(|e| e.result.is_some()));
+                    let Some(oldest) = finished.and_then(|i| refs.order.remove(i)) else {
+                        break;
+                    };
+                    refs.results.remove(&oldest);
                 }
                 return None;
             }
-            Some(None) => {
+            Some(entry) if entry.content != content => {
+                return Some(json!({
+                    "result": "ERROR",
+                    "code": "REFERENCE_REUSED",
+                    "description": "This client reference was already used for a different message.",
+                    "action": "Use a new reference for each new message."
+                }))
+            }
+            Some(RefEntry { result: None, .. }) => {
                 return Some(json!({
                     "result": "ERROR",
                     "code": "SEND_IN_PROGRESS",
@@ -468,7 +513,10 @@ impl KwtSms {
                     "action": "Wait for the first send to finish before you use this client_ref again."
                 }))
             }
-            Some(Some(result)) => result.clone(),
+            Some(RefEntry {
+                result: Some(result),
+                ..
+            }) => result.clone(),
         };
         if stored["result"] == "OK" {
             stored["already_sent"] = json!(true);
@@ -487,7 +535,7 @@ impl KwtSms {
                 if let Some(obj) = kept.as_object_mut() {
                     obj.remove("invalid");
                 }
-                *slot = Some(kept);
+                slot.result = Some(kept);
             }
         } else {
             refs.results.remove(client_ref);
