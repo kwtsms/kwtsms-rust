@@ -113,32 +113,30 @@ fn is_control_char(c: char) -> bool {
     )
 }
 
+/// Removes HTML tags in one pass.
+/// "<" opens a tag before a letter, "/" + letter, "!" or "?", so "1 < 2" is kept.
+/// Checked at every ">" on the text kept so far, so removing one tag cannot leave another.
 fn strip_html_tags(text: &str) -> String {
-    // A tag is "<" before a letter, "/" + letter, "!" or "?", up to the next ">",
-    // so "1 < 2" is kept. No tag can start after the last ">" (keeps the scan linear).
-    let end = text.rfind('>').map_or(0, |i| i + 1);
-    let (mut rest, tail) = text.split_at(end);
-    let mut result = String::with_capacity(text.len());
-    while let Some(lt) = rest.find('<') {
-        result.push_str(&rest[..lt]);
-        let after = &rest[lt + 1..];
-        let is_tag = match after.as_bytes() {
-            [b'!' | b'?', ..] => true,
-            [b'/', c, ..] => c.is_ascii_alphabetic(),
-            [c, ..] => c.is_ascii_alphabetic(),
-            [] => false,
-        };
-        match after.find('>') {
-            Some(gt) if is_tag => rest = &after[gt + 1..],
-            _ => {
-                result.push('<');
-                rest = after;
+    let mut out = String::with_capacity(text.len());
+    let mut start: Option<usize> = None; // position in out of the first open tag
+    for c in text.chars() {
+        if c == '>' {
+            if let Some(at) = start.take() {
+                out.truncate(at);
+                continue;
             }
         }
+        out.push(c);
+        if start.is_none() {
+            start = match out.as_bytes() {
+                [.., b'<', b'!' | b'?'] => Some(out.len() - 2),
+                [.., b'<', l] if l.is_ascii_alphabetic() => Some(out.len() - 2),
+                [.., b'<', b'/', l] if l.is_ascii_alphabetic() => Some(out.len() - 3),
+                _ => None,
+            };
+        }
     }
-    result.push_str(rest);
-    result.push_str(tail);
-    result
+    out
 }
 
 #[cfg(test)]
@@ -303,6 +301,9 @@ mod cleaning_rule_tests {
         }
         assert_eq!(clean_message("<b>x</b>"), "x");
         assert_eq!(clean_message("a<br/>b<!-- c -->"), "ab");
+        assert_eq!(clean_message("<<x>a href=http://e.example>"), "");
+        assert_eq!(clean_message("<\u{200B}b>hi"), "hi");
+        assert_eq!(clean_message("</<b>b>q"), "q");
         assert_eq!(
             clean_message("\u{231A}\u{23F0}\u{2B50}\u{2B55}\u{2B1B}\u{25FD}"),
             ""
