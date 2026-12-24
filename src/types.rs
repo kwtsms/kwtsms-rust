@@ -31,6 +31,13 @@ pub struct SendResult {
     pub balance_after: Option<f64>,
     #[serde(default, rename = "unix-timestamp")]
     pub unix_timestamp: Option<i64>,
+    /// Numbers that got no SMS and cost nothing because their owner blocked them. Empty when none.
+    #[serde(
+        default,
+        rename = "blocked-numbers",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub blocked_numbers: Vec<String>,
     #[serde(default)]
     pub code: Option<String>,
     #[serde(default)]
@@ -66,6 +73,13 @@ pub struct BulkSendResult {
     pub balance_after: Option<f64>,
     #[serde(rename = "msg-ids")]
     pub msg_ids: Vec<String>,
+    /// Numbers that got no SMS and cost nothing because their owner blocked them. Empty when none.
+    #[serde(
+        default,
+        rename = "blocked-numbers",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub blocked_numbers: Vec<String>,
     #[serde(default)]
     pub errors: Vec<BatchError>,
     #[serde(default)]

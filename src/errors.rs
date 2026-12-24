@@ -53,7 +53,7 @@ pub static API_ERRORS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock:
         "ERR007",
         "Too many numbers in a single request (maximum 200). Split into smaller batches.",
     );
-    m.insert("ERR008", "This sender ID is banned or not found. Sender IDs are case sensitive. Check your registered sender IDs at kwtsms.com.");
+    m.insert("ERR008", "This sender ID is banned or not found. Sender IDs are case sensitive (\"Kuwait\" is not the same as \"KUWAIT\"). Check your registered sender IDs at kwtsms.com.");
     m.insert(
         "ERR009",
         "Message is empty. Provide a non-empty message text.",
@@ -68,7 +68,7 @@ pub static API_ERRORS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock:
     );
     m.insert(
         "ERR012",
-        "Message is too long (over 6 SMS pages). Shorten your message.",
+        "Message is too long (over 7 SMS pages). Shorten your message.",
     );
     m.insert(
         "ERR013",
@@ -117,6 +117,14 @@ pub static API_ERRORS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock:
     m.insert("ERR035", "Daily international SMS limit reached.");
     m.insert("ERR036", "Emoji are not supported.");
     m.insert(
+        "ERR037",
+        "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01.",
+    );
+    m.insert(
+        "ERR038",
+        "The number does not accept SMS from kwtSMS. Nothing was charged. Do not send to this number again.",
+    );
+    m.insert(
         "ERR_INVALID_INPUT",
         "One or more phone numbers are invalid. See details above.",
     );
@@ -155,7 +163,7 @@ mod tests {
         assert!(API_ERRORS.contains_key("ERR001"));
         assert!(API_ERRORS.contains_key("ERR033"));
         assert!(API_ERRORS.contains_key("ERR_INVALID_INPUT"));
-        assert_eq!(API_ERRORS.len(), 32); // 2026-12-08 14:32 +03: ERR034-ERR036 added, #2172
+        assert_eq!(API_ERRORS.len(), 34);
     }
 
     #[test]
