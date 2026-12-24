@@ -287,6 +287,9 @@ impl KwtSms {
     ///
     /// If the request may have reached kwtSMS but no clear answer came back, the result has
     /// code `UNKNOWN_OUTCOME`. Check your account before you send again. It is never retried.
+    ///
+    /// Numbers blocked by their owner get no SMS and are listed in `blocked-numbers` of an OK
+    /// result. When all are blocked the code is `ERR038`.
     pub fn send(
         &self,
         mobile: &[&str],
@@ -565,6 +568,7 @@ impl KwtSms {
         let total_batches = batches.len() as u32;
 
         let mut msg_ids: Vec<String> = Vec::new();
+        let mut blocked: Vec<Value> = Vec::new();
         let mut errors: Vec<Value> = Vec::new();
         let mut total_numbers: u32 = 0;
         // 2026-12-03 21:50 +03: f64, decimal credits (#2172)
@@ -609,6 +613,9 @@ impl KwtSms {
                         }
                         if let Some(b) = data.get("balance-after").and_then(|v| v.as_f64()) {
                             last_balance = Some(b);
+                        }
+                        if let Some(list) = data.get("blocked-numbers").and_then(|v| v.as_array()) {
+                            blocked.extend(list.iter().cloned());
                         }
                     } else {
                         let code = data
@@ -673,6 +680,10 @@ impl KwtSms {
             "msg-ids": msg_ids,
             "errors": errors,
         });
+
+        if !blocked.is_empty() {
+            response["blocked-numbers"] = Value::Array(blocked);
+        }
 
         // Nothing accepted and at least one batch lost: the whole send is unknown.
         if successes == 0 && errors.iter().any(|e| e["code"] == "UNKNOWN_OUTCOME") {

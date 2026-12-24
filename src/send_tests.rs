@@ -362,6 +362,62 @@ fn redirect_is_unknown_and_not_followed() {
     }
 }
 
+#[test]
+fn err038_is_final_and_frees_the_ref() {
+    let (sms, count) = client(vec![
+        Reply::Http(
+            406,
+            r#"{"result":"ERROR","code":"ERR038","description":"blocked"}"#,
+        ),
+        Reply::Http(200, OK),
+    ]);
+    let result = send_ref(&sms, "a");
+    assert_eq!(result["result"], "ERROR");
+    assert_eq!(result["code"], "ERR038");
+    assert_eq!(result["description"], "blocked");
+    assert_eq!(result["action"], crate::API_ERRORS["ERR038"]);
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+    assert_eq!(send_ref(&sms, "a")["result"], "OK");
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn blocked_numbers_are_readable_and_extra_fields_ignored() {
+    let (sms, _) = client(vec![
+        Reply::Http(
+            200,
+            r#"{"result":"OK","msg-id":"m1","numbers":1,"blocked-numbers":["96550000002"],"new-field":1}"#,
+        ),
+        Reply::Http(200, OK),
+    ]);
+    let typed: crate::SendResult = serde_json::from_value(send(&sms)).unwrap();
+    assert_eq!(typed.result, "OK");
+    assert_eq!(typed.blocked_numbers, ["96550000002"]);
+    let result = send(&sms);
+    assert!(result.get("blocked-numbers").is_none());
+    let typed: crate::SendResult = serde_json::from_value(result).unwrap();
+    assert!(typed.blocked_numbers.is_empty());
+}
+
+#[test]
+fn blocked_numbers_of_all_batches_are_joined() {
+    let (sms, _) = client(vec![
+        Reply::Http(
+            200,
+            r#"{"result":"OK","msg-id":"m1","numbers":199,"blocked-numbers":["96550000001"]}"#,
+        ),
+        Reply::Http(
+            200,
+            r#"{"result":"OK","msg-id":"m2","numbers":0,"blocked-numbers":["96550000201"]}"#,
+        ),
+    ]);
+    let numbers: Vec<String> = (1..=201).map(number).collect();
+    let refs: Vec<&str> = numbers.iter().map(String::as_str).collect();
+    let result = sms.send(&refs, "Hello", None).unwrap();
+    let typed: crate::BulkSendResult = serde_json::from_value(result).unwrap();
+    assert_eq!(typed.blocked_numbers, ["96550000001", "96550000201"]);
+}
+
 fn assert_reused(result: &Value) {
     assert_eq!(result["result"], "ERROR", "{}", result);
     assert_eq!(result["code"], "REFERENCE_REUSED", "{}", result);

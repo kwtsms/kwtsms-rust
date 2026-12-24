@@ -1,7 +1,7 @@
 use kwtsms::errors::{enrich_error, KwtSmsError, API_ERRORS};
 
 #[test]
-fn test_all_33_error_codes_have_actions() {
+fn test_all_34_error_codes_have_actions() {
     let codes = vec![
         "ERR001",
         "ERR002",
@@ -34,6 +34,8 @@ fn test_all_33_error_codes_have_actions() {
         "ERR034", // 2026-12-08 14:27 +03: #2172
         "ERR035",
         "ERR036",
+        "ERR037",
+        "ERR038",
         "ERR_INVALID_INPUT",
     ];
     for code in &codes {
@@ -48,6 +50,14 @@ fn test_all_33_error_codes_have_actions() {
             code
         );
     }
+}
+
+#[test]
+fn test_err038_text() {
+    assert_eq!(
+        API_ERRORS["ERR038"],
+        "The number does not accept SMS from kwtSMS. Nothing was charged. Do not send to this number again."
+    );
 }
 
 #[test]

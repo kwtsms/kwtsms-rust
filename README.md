@@ -249,6 +249,8 @@ if let Some(action) = API_ERRORS.get("ERR003") {
 }
 ```
 
+A send to numbers that do not accept SMS from kwtSMS returns code `ERR038`. When only some are blocked the result is `OK` and `result["blocked-numbers"]` lists them (the field is absent when none).
+
 ### Unknown outcome and client reference
 
 - If a send may have reached kwtSMS but the answer was lost (read timeout, connection reset or closed, a redirect, HTTP 5xx, empty or non-JSON reply), the result has `"code": "UNKNOWN_OUTCOME"`. Check the Sending Queue or message reports in your account before you send again. It is never retried automatically. A failure before the request left (name lookup, connection refused, connect timeout, certificate error) is still a network error.

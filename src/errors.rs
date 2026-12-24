@@ -121,6 +121,10 @@ pub static API_ERRORS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock:
         "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01.",
     );
     m.insert(
+        "ERR038",
+        "The number does not accept SMS from kwtSMS. Nothing was charged. Do not send to this number again.",
+    );
+    m.insert(
         "ERR_INVALID_INPUT",
         "One or more phone numbers are invalid. See details above.",
     );
@@ -159,7 +163,7 @@ mod tests {
         assert!(API_ERRORS.contains_key("ERR001"));
         assert!(API_ERRORS.contains_key("ERR033"));
         assert!(API_ERRORS.contains_key("ERR_INVALID_INPUT"));
-        assert_eq!(API_ERRORS.len(), 33);
+        assert_eq!(API_ERRORS.len(), 34);
     }
 
     #[test]
