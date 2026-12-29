@@ -8,7 +8,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.4.0] - 2026-12-30
 
 ### Added
-- ERR038 and the list of blocked numbers in the send result.
 - `UNKNOWN_OUTCOME` result code: a send that may have reached kwtSMS but got no clear answer is now reported as such and is never retried automatically. Check your account before you send it again.
 - `send_with_ref()`: give a send your own reference so that a repeat of it is not sent twice (up to 200 numbers per call; more is refused and nothing is sent).
 - `REFERENCE_REUSED` result code: a reference used again for a different message is refused and nothing is sent.
