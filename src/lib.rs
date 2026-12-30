@@ -28,6 +28,8 @@ pub mod logger;
 pub mod message;
 pub mod phone;
 mod request;
+#[cfg(test)]
+mod send_tests;
 pub mod types;
 
 // 2026-11-05 08:35 +03: shared test number helper (KWTSMS_TEST_NUMBER) for the inline
