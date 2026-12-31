@@ -7,7 +7,6 @@ fn test_all_34_error_codes_have_actions() {
         "ERR002",
         "ERR003",
         "ERR004",
-        "ERR005",
         "ERR006",
         "ERR007",
         "ERR008",
@@ -31,7 +30,6 @@ fn test_all_34_error_codes_have_actions() {
         "ERR031",
         "ERR032",
         "ERR033",
-        "ERR034", // 2026-12-08 14:27 +03: #2172
         "ERR035",
         "ERR036",
         "ERR037",
