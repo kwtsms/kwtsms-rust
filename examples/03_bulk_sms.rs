@@ -3,8 +3,8 @@ use kwtsms::KwtSms;
 fn main() {
     let sms = KwtSms::from_env(None).expect("Failed to create client");
 
-    // Bulk send: auto-batches when >200 numbers
-    // Each batch is 200 numbers max, with 0.5s delay between batches
+    // Bulk send: auto-batches when >500 numbers
+    // Each batch is 500 numbers max, with 0.5s delay between batches
     let numbers: Vec<&str> = vec![
         "965XXXXXXXX",
         "96512345678",
@@ -22,7 +22,7 @@ fn main() {
 
     println!("{}", serde_json::to_string_pretty(&result).unwrap());
 
-    // For >200 numbers, the result includes:
+    // For >500 numbers, the result includes:
     // - "bulk": true
     // - "batches": number of batches sent
     // - "result": "OK" (all succeeded), "PARTIAL" (some failed), or "ERROR" (all failed)

@@ -253,7 +253,7 @@ if let Some(action) = API_ERRORS.get("ERR003") {
 
 - If a send may have reached kwtSMS but the answer was lost (read timeout, connection reset or closed, a redirect, HTTP 5xx, empty or non-JSON reply), the result has `"code": "UNKNOWN_OUTCOME"`. Check the Sending Queue or message reports in your account before you send again. It is never retried automatically. A failure before the request left (name lookup, connection refused, connect timeout, certificate error) is still a network error.
 - In a bulk send the lost batch is listed in `errors` with code `UNKNOWN_OUTCOME`, and the next batches are still sent. If no batch was accepted and at least one was lost, the result also has `"code": "UNKNOWN_OUTCOME"`.
-- `send_with_ref()` takes an optional client reference (max 128 characters, up to 200 numbers per call, kept in the memory of this client only, never sent to the API). A reference with more than 200 numbers is an input error and nothing is sent. The same reference after an OK or unknown result returns that result and sends nothing. While the first send is running it returns `SEND_IN_PROGRESS`. An API or network error does not keep the reference. The same reference with other numbers, message, sender ID or test mode returns `REFERENCE_REUSED` and nothing is sent, also while the first send is running (the order of the numbers and duplicates do not count): use a new reference for each new message. Only the last 1000 references are remembered; the oldest finished ones are dropped, and one whose send is still running is always kept.
+- `send_with_ref()` takes an optional client reference (max 128 characters, up to 500 numbers per call, kept in the memory of this client only, never sent to the API). A reference with more than 500 numbers is an input error and nothing is sent. The same reference after an OK or unknown result returns that result and sends nothing. While the first send is running it returns `SEND_IN_PROGRESS`. An API or network error does not keep the reference. The same reference with other numbers, message, sender ID or test mode returns `REFERENCE_REUSED` and nothing is sent, also while the first send is running (the order of the numbers and duplicates do not count): use a new reference for each new message. Only the last 1000 references are remembered; the oldest finished ones are dropped, and one whose send is still running is always kept.
 
 ```rust
 let result = sms.send_with_ref(&["965XXXXXXXX"], "Your OTP for MYAPP is: 123456", None, "order-1042-otp")?;
@@ -366,7 +366,7 @@ Before going live:
 - **Phone normalization**: `+`, `00`, spaces, dashes, dots, parentheses stripped. Arabic-Indic digits converted. Leading zeros removed.
 - **Duplicate phone removal**: If the same number appears multiple times (in different formats), it is sent only once.
 - **Message cleaning**: Emojis removed (surrogate-pair safe). Hidden control characters (BOM, zero-width spaces, directional marks) removed. HTML tags stripped. Arabic-Indic digits in message body converted to Latin.
-- **Batch splitting**: More than 200 numbers are automatically split into batches of 200 with 0.5s delay between batches.
+- **Batch splitting**: More than 500 numbers are automatically split into batches of 500 with 0.5s delay between batches.
 - **ERR013 retry**: Queue-full errors are automatically retried up to 3 times with exponential backoff (30s / 60s / 120s).
 - **Error enrichment**: Every API error response includes an `action` field with a developer-friendly fix hint.
 - **Credential masking**: Passwords are always masked as `***` in log files. Never exposed.
@@ -381,7 +381,7 @@ See the [`examples/`](examples/) directory:
 |---------|-------------|
 | [01_basic_usage](examples/01_basic_usage.rs) | Verify credentials, send SMS, check balance |
 | [02_otp_flow](examples/02_otp_flow.rs) | Validate phone, send OTP with best practices |
-| [03_bulk_sms](examples/03_bulk_sms.rs) | Bulk send with >200 number batching |
+| [03_bulk_sms](examples/03_bulk_sms.rs) | Bulk send with >500 number batching |
 | [04_error_handling](examples/04_error_handling.rs) | All error paths, user-facing message mapping |
 | [05_otp_production](examples/05_otp_production.rs) | Production OTP: rate limiting, expiry, DB schemas |
 

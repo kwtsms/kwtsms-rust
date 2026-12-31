@@ -298,7 +298,7 @@ fn bulk_with_a_lost_batch_goes_on() {
         Reply::Close,
         Reply::Http(200, OK),
     ]);
-    let numbers: Vec<String> = (1..=450).map(number).collect();
+    let numbers: Vec<String> = (1..=1050).map(number).collect();
     let refs: Vec<&str> = numbers.iter().map(String::as_str).collect();
     let result = sms.send(&refs, "Hello", None).unwrap();
     assert_eq!(result["result"], "PARTIAL");
@@ -311,9 +311,9 @@ fn bulk_with_a_lost_batch_goes_on() {
 }
 
 #[test]
-fn client_ref_with_more_than_200_numbers_sends_nothing() {
+fn client_ref_with_more_than_500_numbers_sends_nothing() {
     let (sms, count) = client(vec![Reply::Http(200, OK)]);
-    let numbers: Vec<String> = (1..=201).map(number).collect();
+    let numbers: Vec<String> = (1..=501).map(number).collect();
     let refs: Vec<&str> = numbers.iter().map(String::as_str).collect();
     let result = sms.send_with_ref(&refs, "Hello", None, "a").unwrap();
     assert_eq!(result["code"], "ERR_INVALID_INPUT");
@@ -333,7 +333,7 @@ fn bulk_with_nothing_confirmed_is_unknown() {
             r#"{"result":"ERROR","code":"ERR010","description":"Zero balance."}"#,
         ),
     ]);
-    let numbers: Vec<String> = (1..=201).map(number).collect();
+    let numbers: Vec<String> = (1..=501).map(number).collect();
     let refs: Vec<&str> = numbers.iter().map(String::as_str).collect();
     let result = sms.send(&refs, "Hello", None).unwrap();
     assert_eq!(result["result"], "ERROR");
@@ -348,7 +348,7 @@ fn bulk_keeps_api_codes_from_http_errors() {
         403,
         r#"{"result":"ERROR","code":"ERR010","description":"Zero balance."}"#,
     )]);
-    let numbers: Vec<String> = (1..=201).map(number).collect();
+    let numbers: Vec<String> = (1..=501).map(number).collect();
     let refs: Vec<&str> = numbers.iter().map(String::as_str).collect();
     let result = sms.send(&refs, "Hello", None).unwrap();
     assert_eq!(result["result"], "ERROR");
@@ -411,7 +411,7 @@ fn blocked_numbers_of_all_batches_are_joined() {
             r#"{"result":"OK","msg-id":"m2","numbers":0,"blocked-numbers":["96550000201"]}"#,
         ),
     ]);
-    let numbers: Vec<String> = (1..=201).map(number).collect();
+    let numbers: Vec<String> = (1..=501).map(number).collect();
     let refs: Vec<&str> = numbers.iter().map(String::as_str).collect();
     let result = sms.send(&refs, "Hello", None).unwrap();
     let typed: crate::BulkSendResult = serde_json::from_value(result).unwrap();

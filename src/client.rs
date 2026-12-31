@@ -12,7 +12,7 @@ use crate::phone::validate_phone_input;
 use crate::request::{api_request, BASE_URL, UNKNOWN_OUTCOME_ACTION};
 use crate::types::*;
 
-const MAX_BATCH_SIZE: usize = 200;
+const MAX_BATCH_SIZE: usize = 500;
 const BATCH_DELAY_MS: u64 = 500;
 const ERR013_BACKOFF_SECS: &[u64] = &[30, 60, 120];
 const CLIENT_REF_MAX_LEN: usize = 128;
@@ -277,7 +277,7 @@ impl KwtSms {
     /// - Accepts a single number string or a slice of numbers.
     /// - Automatically normalizes and validates all phone numbers.
     /// - Cleans the message (strips emojis, HTML, invisible chars, converts Arabic digits).
-    /// - If >200 valid numbers, auto-routes to bulk send with batching.
+    /// - If >500 valid numbers, auto-routes to bulk send with batching.
     /// - Deduplicates normalized numbers.
     ///
     /// # Arguments
@@ -301,11 +301,11 @@ impl KwtSms {
 
     /// Same as [`send`](Self::send), with your own reference for this message.
     ///
-    /// `client_ref` (1 to 128 characters, for up to 200 numbers) is kept in the memory of this
+    /// `client_ref` (1 to 128 characters, for up to 500 numbers) is kept in the memory of this
     /// client only and never sent to the API. A repeat after an OK or `UNKNOWN_OUTCOME` result
     /// returns that result and sends nothing. While the first send runs the repeat returns
     /// `SEND_IN_PROGRESS`. After any other error the reference is free again. The last 1000
-    /// references are kept. A reference with more than 200 numbers is an input error and
+    /// references are kept. A reference with more than 500 numbers is an input error and
     /// nothing is sent.
     pub fn send_with_ref(
         &self,
@@ -383,8 +383,8 @@ impl KwtSms {
             return Ok(json!({
                 "result": "ERROR",
                 "code": "ERR_INVALID_INPUT",
-                "description": "A client_ref covers at most 200 numbers. Nothing was sent.",
-                "action": "Send up to 200 numbers per call with a client_ref, or call send() without one.",
+                "description": "A client_ref covers at most 500 numbers. Nothing was sent.",
+                "action": "Send up to 500 numbers per call with a client_ref, or call send() without one.",
                 "invalid": invalid_entries.iter().map(|e| json!({"input": e.input, "error": e.error})).collect::<Vec<_>>()
             }));
         }
@@ -556,7 +556,7 @@ impl KwtSms {
         self.send(&[mobile], message, sender)
     }
 
-    /// Bulk send: auto-batches >200 numbers with delay.
+    /// Bulk send: auto-batches >500 numbers with delay.
     fn send_bulk(
         &self,
         numbers: &[String],

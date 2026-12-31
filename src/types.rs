@@ -16,7 +16,7 @@ pub struct VerifyResult {
     pub error: Option<String>,
 }
 
-/// Result of a single `send()` call (up to 200 numbers).
+/// Result of a single `send()` call (up to 500 numbers).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SendResult {
     pub result: String,
@@ -58,7 +58,7 @@ pub struct BatchError {
     pub action: Option<String>,
 }
 
-/// Result of a bulk send (>200 numbers, auto-batched).
+/// Result of a bulk send (>500 numbers, auto-batched).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BulkSendResult {
     /// "OK", "PARTIAL", or "ERROR"

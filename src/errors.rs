@@ -51,7 +51,7 @@ pub static API_ERRORS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock:
     m.insert("ERR006", "No valid phone numbers. Make sure each number includes the country code (e.g., 965XXXXXXXX for Kuwait, not XXXXXXXX).");
     m.insert(
         "ERR007",
-        "Too many numbers in a single request (maximum 200). Split into smaller batches.",
+        "Too many numbers in a single request (maximum 500). Split into smaller batches.",
     );
     m.insert("ERR008", "This sender ID is banned or not found. Sender IDs are case sensitive (\"Kuwait\" is not the same as \"KUWAIT\"). Check your registered sender IDs at kwtsms.com.");
     m.insert(
