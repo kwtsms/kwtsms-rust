@@ -113,7 +113,7 @@ pub static API_ERRORS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock:
     m.insert("ERR036", "Emoji are not supported.");
     m.insert(
         "ERR037",
-        "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01.",
+        "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused.",
     );
     m.insert(
         "ERR038",
