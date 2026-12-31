@@ -140,6 +140,12 @@ fn test_normalize_leading_trailing_whitespace() {
 // ===== Domestic trunk prefix stripping =====
 
 #[test]
+fn test_normalize_short_local_number_keeps_its_zero() {
+    assert_eq!(normalize_phone("98000000"), "98000000");
+    assert_eq!(normalize_phone("55012345"), "55012345");
+}
+
+#[test]
 fn test_normalize_saudi_trunk_0559() {
     // 9660559876543 -> 966559876543
     assert_eq!(normalize_phone("9660559876543"), "966559876543");
