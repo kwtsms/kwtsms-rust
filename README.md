@@ -227,7 +227,7 @@ personal or customer data. Call `with_app_name()` to put your own product token 
 ```rust
 let sms = KwtSms::new("rust_username", "rust_password", Some("MY-SENDER"), false, None)?
     .with_app_name("my-shop/2.1.0");
-// User-Agent: my-shop/2.1.0 kwtsms-rust/0.4.0
+// User-Agent: my-shop/2.1.0 kwtsms-rust/0.5.0
 ```
 
 ## Error Handling
