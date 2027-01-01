@@ -147,6 +147,8 @@ fn test_normalize_short_local_number_keeps_its_zero() {
 
 #[test]
 fn test_normalize_saudi_trunk_0559() {
+    // Ivory Coast keeps its 0
+    assert_eq!(normalize_phone("2250712345678"), "2250712345678");
     // 9660559876543 -> 966559876543
     assert_eq!(normalize_phone("9660559876543"), "966559876543");
 }
@@ -479,4 +481,31 @@ fn test_validate_uae_trunk_stripped_valid() {
     let (valid, err, normalized) = validate_phone_input("9710501234567");
     assert!(valid, "UAE trunk should be stripped: {:?}", err);
     assert_eq!(normalized, "971501234567");
+}
+
+#[test]
+fn test_kuwait_number_without_country_code() {
+    for raw in [
+        "98000000",
+        "98100000",
+        "66000000",
+        "41000000",
+        "9800 0000",
+        "098000000",
+    ] {
+        let (valid, err, _) = validate_phone_input(raw);
+        assert!(!valid);
+        assert!(err.unwrap().contains("add 965 in front"), "{raw}");
+    }
+    for raw in [
+        "+98000000",
+        "0098000000",
+        "22110000",
+        "980000000",
+        "\u{0660}\u{0660}98000000",
+    ] {
+        let (valid, err, _) = validate_phone_input(raw);
+        assert!(!valid);
+        assert!(!err.unwrap().contains("965"), "{raw}");
+    }
 }

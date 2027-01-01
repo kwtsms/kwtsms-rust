@@ -633,7 +633,8 @@ pub fn normalize_phone(phone: &str) -> String {
     if let Some(cc) = find_country_code(stripped) {
         let local = &stripped[cc.len()..];
         // A local number of 9 digits or less can start like a foreign code: it keeps its 0
-        if local.starts_with('0') && stripped.len() > 9 {
+        // Some countries keep the 0 (Ivory Coast): a number that is valid with it stays as it is
+        if local.starts_with('0') && stripped.len() > 9 && !validate_phone_format(stripped).0 {
             return format!("{}{}", cc, local.trim_start_matches('0'));
         }
     }
@@ -742,6 +743,24 @@ pub fn validate_phone_input(phone: &str) -> (bool, Option<String>, String) {
     // Country-specific format validation (length + mobile prefix)
     let (format_valid, format_error) = validate_phone_format(&normalized);
     if !format_valid {
+        // A Kuwait number typed without 965 looks like the start of another country's number
+        if normalized.len() == 8
+            && normalized.starts_with(['4', '5', '6', '9'])
+            && !trimmed.contains('+')
+            && !["00", "\u{0660}\u{0660}", "\u{06f0}\u{06f0}"]
+                .iter()
+                .any(|zeros| trimmed.starts_with(zeros))
+        {
+            return (
+                false,
+                Some(format!(
+                    "'{}' has no country code or is not complete. \
+                     For a Kuwait number add 965 in front, for example 965XXXXXXXX",
+                    trimmed
+                )),
+                normalized,
+            );
+        }
         return (false, format_error, normalized);
     }
 
