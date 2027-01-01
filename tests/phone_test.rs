@@ -147,6 +147,8 @@ fn test_normalize_short_local_number_keeps_its_zero() {
 
 #[test]
 fn test_normalize_saudi_trunk_0559() {
+    // Ivory Coast keeps its 0
+    assert_eq!(normalize_phone("2250712345678"), "2250712345678");
     // 9660559876543 -> 966559876543
     assert_eq!(normalize_phone("9660559876543"), "966559876543");
 }

@@ -633,7 +633,8 @@ pub fn normalize_phone(phone: &str) -> String {
     if let Some(cc) = find_country_code(stripped) {
         let local = &stripped[cc.len()..];
         // A local number of 9 digits or less can start like a foreign code: it keeps its 0
-        if local.starts_with('0') && stripped.len() > 9 {
+        // Some countries keep the 0 (Ivory Coast): a number that is valid with it stays as it is
+        if local.starts_with('0') && stripped.len() > 9 && !validate_phone_format(stripped).0 {
             return format!("{}{}", cc, local.trim_start_matches('0'));
         }
     }
